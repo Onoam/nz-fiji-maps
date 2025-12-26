@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trip Route Overview</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        display: ['Outfit', 'sans-serif'],
+                        body: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'primary-accent': 'hsl(190, 80%, 45%)', // Vibrant Teal/Electric Blue
+                        'ui-light-gray': 'hsl(210, 10%, 95%)',
+                        'ui-dark-text': 'hsl(210, 5%, 25%)',
+                        'ui-off-white': 'hsl(210, 5%, 98%)',
+                        'ui-header-bg': 'rgba(255, 255, 255, 0.7)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: var(--font-body);
+            color: var(--ui-dark-text);
+            overflow: hidden; /* Prevent scrolling, map will handle interaction */
+        }
+        h1, h2, h3, h4, h5, h6 {
+            font-family: var(--font-display);
+        }
+
+        #map {
+            height: 100vh;
+            width: 100vw;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 0;
+        }
+
+        /* Custom marker styles - for potential future use or to override default if needed */
+        .gm-style-iw .gm-iw-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1.25rem; /* text-xl */
+            margin-bottom: 0.5rem;
+            color: hsl(210, 5%, 25%);
+        }
+        .gm-style-iw .gm-iw-content {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.9rem;
+            line-height: 1.4;
+            color: hsl(210, 5%, 35%);
+        }
+        .gm-style-iw {
+            border-radius: 0.75rem; /* rounded-xl */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); /* shadow-xl */
+        }
+        /* Subtle animation for markers on hover (requires JS listener) */
+        .map-marker:hover {
+            animation: bounce-marker 0.6s ease-in-out infinite alternate;
+        }
+
+        @keyframes bounce-marker {
+            from { transform: translateY(0px); }
+            to { transform: translateY(-10px); }
+        }
+    </style>
+</head>
+<body class="overflow-hidden">
+
+    <header class="fixed top-0 left-0 right-0 z-10 bg-ui-header-bg backdrop-blur-sm py-4 px-6 md:px-10 shadow-lg transition-all duration-300 ease-in-out">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <h1 class="font-display text-2xl md:text-3xl font-bold text-ui-dark-text drop-shadow-sm">
+                Trip Route Overview
+            </h1>
+            <!-- Optional: Could add subtle navigation or controls here -->
+        </div>
+    </header>
+
+    <div id="map" class="relative z-0"></div>
+
+    <script>
+        // Placeholder for your Google Maps API Key.
+        // Replace 'YOUR_GOOGLE_MAPS_API_KEY' with your actual API key.
+        // Ensure the Maps JavaScript API and Geocoding API are enabled for your project.
+        const GOOGLE_MAPS_API_KEY = 'YOUR_GOOGLE_MAPS_API_KEY'; 
+
+        const tripStops = [
+            { id: 1, name: "Auckland", date: "Feb 1-3", coords: { lat: -36.8485, lng: 174.7633 }, info: "Arrival, city exploration. New Zealand's largest city." },
+            { id: 2, name: "Northland", date: "Feb 4-7", coords: { lat: -35.7333, lng: 174.3167 }, info: "Pick up Dream Sleeper Mini. Explore Mt Manaia, Bay of Islands. (Whangarei area)" },
+            { id: 3, name: "Raglan & Coromandel", date: "Feb 8-10", coords: { lat: -37.8000, lng: 174.8833 }, info: "Surfing, hiking in Raglan. Hot Water Beach, Cathedral Cove on Coromandel Peninsula." },
+            { id: 4, name: "Waitomo & Rotorua", date: "Feb 11-13", coords: { lat: -38.2618, lng: 175.7573 }, info: "Explore Waitomo Caves, relax at Kerosene Creek, skydiving. (Waitomo Caves)" },
+            { id: 5, name: "Matamata", date: "Feb 14-15", coords: { lat: -37.8090, lng: 175.6660 }, info: "Visit the Hobbiton Movie Set. (Matamata)" },
+            { id: 6, name: "Central North Island (Tongariro)", date: "Feb 16-22", coords: { lat: -39.1417, lng: 175.5667 }, info: "Tongariro Alpine Crossing, Whanganui River trip. (Whakapapa Village)" },
+            { id: 7, name: "Wellington", date: "Feb 23-24", coords: { lat: -41.2865, lng: 174.7762 }, info: "Explore New Zealand's capital. Bicycle wine tour, Te Papa Museum." },
+            { id: 8, name: "Picton (Interislander Ferry)", date: "Feb 25", coords: { lat: -41.2917, lng: 174.0044 }, info: "Ferry journey connecting North and South Islands. (Picton arrival)" },
+            { id: 9, name: "Nelson Lakes", date: "Feb 26-Mar 2", coords: { lat: -41.8167, lng: 172.8167 }, info: "Hiking to Angelus Hut in Nelson Lakes National Park. (St Arnaud)" },
+            { id: 10, name: "Abel Tasman", date: "Mar 3-8", coords: { lat: -41.0254, lng: 173.0076 }, info: "Kayaking and hiking in Abel Tasman National Park. (Marahau)" },
+            { id: 11, name: "Kaikoura", date: "Mar 9-11", coords: { lat: -42.4042, lng: 173.6823 }, info: "Marine wildlife encounters: whale watching, blue penguin spotting." },
+            { id: 12, name: "West Coast", date: "Mar 12-15", coords: { lat: -43.3888, lng: 170.1983 }, info: "Explore Hokitika Gorge, Punakaiki Pancake Rocks, Franz Josef/Fox Glaciers. (Franz Josef Glacier)" },
+            { id: 13, name: "Wanaka", date: "Mar 16-22", coords: { lat: -44.6939, lng: 169.1161 }, info: "Hiking around Wanaka: Gillespie Pass, Mt Shrimpton, Mt Aspiring." },
+            { id: 14, name: "Queenstown", date: "Mar 23-29", coords: { lat: -45.0312, lng: 168.6626 }, info: "Adventure activities: Ben Lomond hike, Routeburn Track, Mt Sunday." },
+            { id: 15, name: "Te Anau", date: "Mar 30-31", coords: { lat: -45.4183, lng: 167.7161 }, info: "Explore Doubtful Sound, Gertrude Saddle (weather permitting). Gateway to Fiordland." },
+            { id: 16, name: "Fiordland (Milford Track)", date: "Apr 1-4", coords: { lat: -44.6728, lng: 167.9255 }, info: "Undertake the famous Milford Track. (Milford Sound)" },
+            { id: 17, name: "Te Anau (Recovery)", date: "Apr 5", coords: { lat: -45.4183, lng: 167.7161 }, info: "Rest day for recovery, laundry, preparation." },
+            { id: 18, name: "Mt. Cook", date: "Apr 6-7", coords: { lat: -43.7423, lng: 170.0963 }, info: "Hike Hooker Valley Track, views of Aoraki/Mount Cook. (Aoraki/Mount Cook NP)" },
+            { id: 19, name: "Oamaru", date: "Apr 8", coords: { lat: -45.0935, lng: 170.9703 }, info: "Evening viewing of the Blue Penguin Colony in this historic town." },
+            { id: 20, name: "Christchurch", date: "Apr 9", coords: { lat: -43.5321, lng: 172.6362 }, info: "Drive to Christchurch, return rental van, explore Banks Peninsula." },
+            { id: 21, name: "Christchurch Airport", date: "Apr 10", coords: { lat: -43.4897, lng: 172.5322 }, info: "Return van. Fly FJ450 to Nadi (NAN), Fiji." },
+            // Fiji Itinerary
+            { id: 22, name: "Nadi, Fiji (Arrival)", date: "Apr 10", coords: { lat: -17.7550, lng: 177.4470 }, info: "Arrival at Nadi International Airport (NAN) from Christchurch." },
+            { id: 23, name: "Fiji Waters (Liveaboard)", date: "Apr 11-18", coords: { lat: -17.6000, lng: 177.4500 }, info: "Multi-day liveaboard dive trip. (Lautoka departure)" },
+            { id: 24, name: "Yasawa Islands", date: "Apr 19-23", coords: { lat: -17.1667, lng: 177.1000 }, info: "Stay at Paradise Cove Resort, visit Sawa-i-Lau Caves." },
+            { id: 25, name: "Mamanuca Islands", date: "Apr 24-27", coords: { lat: -17.7000, lng: 177.1000 }, info: "Luxury stay in the Mamanuca Islands (e.g., Vomo, Tokoriki)." },
+            { id: 26, name: "Nadi International Airport (Departure)", date: "Apr 28", coords: { lat: -17.7550, lng: 177.4470 }, info: "Fly from Nadi (NAN) to Auckland, then home." }
+        ];
+
+        let map;
+        const markers = [];
+        const infoWindows = [];
+
+        function initMap() {
+            map = new google.maps.Map(document.getElementById("map"), {
+                zoom: 4,
+                center: { lat: -40.9006, lng: 174.8860 }, // Centered roughly on New Zealand
+                mapTypeControl: false,
+                streetViewControl: false,
+                fullscreenControl: false,
+                zoomControlOptions: {
+                    position: google.maps.ControlPosition.RIGHT_BOTTOM
+                },
+                mapTypeId: google.maps.MapTypeId.ROADMAP // or HYBRID, SATELLITE, TERRAIN
+            });
+
+            const bounds = new google.maps.LatLngBounds();
+            const polylinePaths = [];
+            
+            tripStops.forEach((stop, index) => {
+                const position = new google.maps.LatLng(stop.coords.lat, stop.coords.lng);
+                bounds.extend(position);
+                polylinePaths.push(position);
+
+                const markerIcon = {
+                    path: google.maps.SymbolPath.CIRCLE,
+                    fillColor: 'hsl(190, 80%, 45%)', // primary-accent
+                    fillOpacity: 0.9,
+                    strokeWeight: 0,
+                    scale: 8,
+                };
+                
+                const marker = new google.maps.Marker({
+                    position: position,
+                    map: map,
+                    title: `${index + 1}. ${stop.name} (${stop.date})`,
+                    icon: markerIcon,
+                    animation: google.maps.Animation.DROP,
+                });
+
+                markers.push(marker);
+
+                const infoWindowContent = `
+                    <div class="gm-iw-container font-body text-ui-dark-text p-2">
+                        <h3 class="gm-iw-title font-display text-lg font-semibold mb-1">${index + 1}. ${stop.name}</h3>
+                        <p class="gm-iw-content text-sm text-gray-700 mb-2"><strong>Dates:</strong> ${stop.date}</p>
+                        <p class="gm-iw-content text-sm leading-relaxed">${stop.info}</p>
+                    </div>
+                `;
+
+                const infoWindow = new google.maps.InfoWindow({
+                    content: infoWindowContent,
+                });
+                infoWindows.push(infoWindow);
+
+                marker.addListener("click", () => {
+                    closeAllInfoWindows();
+                    infoWindow.open(map, marker);
+                    if (marker.getAnimation() !== null) {
+                        marker.setAnimation(null);
+                    } else {
+                        marker.setAnimation(google.maps.Animation.BOUNCE);
+                        setTimeout(() => marker.setAnimation(null), 1400); // Stop bounce after a short period
+                    }
+                });
+
+                // Subtle pop-up on hover
+                marker.addListener("mouseover", () => {
+                     marker.setIcon({
+                        path: google.maps.SymbolPath.CIRCLE,
+                        fillColor: 'hsl(190, 80%, 40%)', // Slightly darker accent
+                        fillOpacity: 1,
+                        strokeWeight: 0,
+                        scale: 10, // Larger scale on hover
+                    });
+                });
+                marker.addListener("mouseout", () => {
+                     marker.setIcon(markerIcon); // Revert to original icon
+                });
+            });
+
+            // Close info windows when clicking on map
+            map.addListener("click", () => {
+                closeAllInfoWindows();
+            });
+
+            function closeAllInfoWindows() {
+                infoWindows.forEach(iw => iw.close());
+            }
+
+            // --- Draw Polylines for different travel modes ---
+            const accentColor = 'hsl(190, 80%, 45%)'; // Use the Tailwind primary-accent color
+
+            // Segment 1: NZ Driving/General (Auckland to Wellington)
+            const nzDrivingPath1 = polylinePaths.slice(0, 7); // Auckland to Wellington
+            new google.maps.Polyline({
+                path: nzDrivingPath1,
+                geodesic: true,
+                strokeColor: accentColor,
+                strokeOpacity: 0.9,
+                strokeWeight: 4,
+                map: map,
+            });
+
+            // Segment 2: Interislander Ferry (Wellington to Picton)
+            const ferryPath = polylinePaths.slice(6, 8); // Wellington to Picton
+            new google.maps.Polyline({
+                path: ferryPath,
+                geodesic: true,
+                strokeColor: accentColor,
+                strokeOpacity: 0.8,
+                strokeWeight: 4,
+                icons: [{
+                    icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, scale: 3 },
+                    offset: '0%',
+                    repeat: '20px'
+                }], // Dashed line
+                map: map,
+            });
+
+            // Segment 3: NZ Driving/General (Picton to Christchurch Airport)
+            const nzDrivingPath2 = polylinePaths.slice(7, 21); // Picton to Christchurch Airport
+            new google.maps.Polyline({
+                path: nzDrivingPath2,
+                geodesic: true,
+                strokeColor: accentColor,
+                strokeOpacity: 0.9,
+                strokeWeight: 4,
+                map: map,
+            });
+
+            // Segment 4: Flight (Christchurch Airport to Nadi, Fiji)
+            const flightPath = polylinePaths.slice(20, 22); // Christchurch Airport to Nadi
+            new google.maps.Polyline({
+                path: flightPath,
+                geodesic: true, // Curved line for long distance
+                strokeColor: accentColor,
+                strokeOpacity: 0.7,
+                strokeWeight: 3,
+                icons: [{
+                    icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 3, strokeColor: accentColor },
+                    offset: '100%'
+                }, {
+                    icon: { path: google.maps.SymbolPath.CIRCLE, scale: 2, strokeOpacity: 0.7, strokeWeight: 1, fillColor: accentColor, fillOpacity: 0.7 },
+                    offset: '0%',
+                    repeat: '30px'
+                }], // Dotted/airplane-like
+                map: map,
+            });
+
+            // Segment 5: Fiji Route (Nadi to Nadi Departure)
+            const fijiPath = polylinePaths.slice(21, 26); // Nadi Arrival to Nadi Departure
+            new google.maps.Polyline({
+                path: fijiPath,
+                geodesic: true,
+                strokeColor: accentColor,
+                strokeOpacity: 0.9,
+                strokeWeight: 4,
+                map: map,
+            });
+
+
+            // Adjust map view to fit all markers and the route
+            map.fitBounds(bounds);
+            
+            // Add padding for the header, especially on smaller screens
+            if (window.innerWidth < 768) { // Example for mobile
+                map.setCenter(bounds.getCenter());
+                map.panBy(0, -50); // Pan up slightly to account for header
+            }
+        }
+    </script>
+    <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyD1BLxo2qKbQlN_A77E2SeIayHsQaPtzSs&callback=initMap" async defer></script>
+</body>
+</html>
